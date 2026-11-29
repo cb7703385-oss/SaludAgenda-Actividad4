@@ -176,8 +176,8 @@ function openDialog(appointment = null){
   dialog.showModal();form.elements.patient.focus();
 }
 form.elements.specialty.addEventListener('change',updateDoctors);
-document.querySelector('#new-appointment').addEventListener('click',openDialog);
-document.querySelector('#empty-new').addEventListener('click',openDialog);
+document.querySelector('#new-appointment').addEventListener('click',()=>openDialog());
+document.querySelector('#empty-new').addEventListener('click',()=>openDialog());
 document.querySelector('#close-dialog').addEventListener('click',()=>dialog.close());
 document.querySelector('#cancel-dialog').addEventListener('click',()=>dialog.close());
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
