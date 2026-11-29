@@ -255,7 +255,12 @@ form.addEventListener('submit',e=>{
     document.querySelector('#form-error').textContent='Revisa los campos marcados antes de guardar.';
     return;
   }
-  if(hasScheduleConflict(appointment)){setFieldError('time','Ese profesional ya tiene una cita a esta hora.');document.querySelector('#form-error').textContent='Ese profesional ya tiene una cita a esa hora.';return;}
+  if(hasScheduleConflict(appointment)){
+    const message=`${appointment.doctor} ya tiene una cita el ${dateLabel(appointment.date)} a las ${appointment.time}. Selecciona otro horario.`;
+    setFieldError('time',message);
+    document.querySelector('#form-error').textContent=message;
+    return;
+  }
   const wasEditing=Boolean(editingAppointmentId);
   if(wasEditing)appointments=appointments.map(a=>a.id===editingAppointmentId&&a.userEmail===currentUser.email?{...a,...appointment}:a);
   else appointments.push(appointment);
