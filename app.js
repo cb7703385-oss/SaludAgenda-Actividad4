@@ -194,8 +194,8 @@ form.addEventListener('submit',e=>{
 document.querySelector('#appointment-list').addEventListener('click',e=>{
   const button=e.target.closest('button[data-action]');if(!button)return;
   if(button.dataset.action==='edit'){const appointment=appointments.find(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email);if(appointment)openDialog(appointment);return;}
-  if(button.dataset.action==='cancel')appointments=appointments.filter(a=>!(a.id===button.dataset.id&&a.userEmail===currentUser.email));
-  if(button.dataset.action==='confirm')appointments=appointments.map(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email?{...a,status:'Confirmada'}:a);
+  if(button.dataset.action==='cancel'&&!confirm('¿Seguro que deseas cancelar esta cita? Esta acción no se puede deshacer.'))return;if(button.dataset.action==='cancel')showToast('Cita cancelada. La agenda se actualizó.');if(button.dataset.action==='cancel')appointments=appointments.filter(a=>!(a.id===button.dataset.id&&a.userEmail===currentUser.email));
+  if(button.dataset.action==='confirm')showToast('Cita confirmada. Su estado cambió a Confirmada.');if(button.dataset.action==='confirm')appointments=appointments.map(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email?{...a,status:'Confirmada'}:a);
   save();render();
 });
 const savedEmail = localStorage.getItem(SESSION_KEY);
@@ -204,3 +204,20 @@ if (savedUser) showApp(savedUser);
 window.setInterval(() => {
   if (currentUser) render();
 }, 60000);
+
+// HU3 y HU4 (Daniel González): aviso visual cuando una cita cambia de estado
+function showToast(message) {
+  const previo = document.querySelector('.toast-aviso');
+  if (previo) previo.remove();
+  const toast = document.createElement('div');
+  toast.className = 'toast-aviso';
+  toast.setAttribute('role', 'status');
+  toast.textContent = message;
+  Object.assign(toast.style, {
+    position: 'fixed', bottom: '24px', right: '24px', background: '#0f766e',
+    color: '#fff', padding: '12px 18px', borderRadius: '10px',
+    boxShadow: '0 6px 20px rgba(0,0,0,.2)', fontWeight: '600', zIndex: '9999'
+  });
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
