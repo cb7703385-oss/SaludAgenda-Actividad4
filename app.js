@@ -272,12 +272,12 @@ document.querySelector('#appointment-list').addEventListener('click',e=>{
   if(button.dataset.action==='edit'){const appointment=appointments.find(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email);if(appointment)openDialog(appointment);return;}
   if(button.dataset.action==='cancel'){
     const appointment=appointments.find(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email);
-    if(!appointment||!window.confirm(`¿Cancelar la cita de ${appointment.patient}?`))return;
+    if(!appointment||!window.confirm(`¿Cancelar la cita de ${appointment.patient}? Esta acción no se puede deshacer.`))return;
     appointments=appointments.filter(a=>!(a.id===button.dataset.id&&a.userEmail===currentUser.email));
-    showToast('Cita cancelada.');
+    showToast('Cita cancelada. La agenda se actualizó.');
   }
   if(button.dataset.action==='confirm')appointments=appointments.map(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email?{...a,status:'Confirmada'}:a);
-  if(button.dataset.action==='confirm')showToast('Cita confirmada.');
+  if(button.dataset.action==='confirm')showToast('Cita confirmada. Su estado cambió a Confirmada.');
   save();render();
 });
 const detailsDialog=document.querySelector('#appointment-details');
