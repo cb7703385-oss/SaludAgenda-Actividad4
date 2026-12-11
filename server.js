@@ -69,9 +69,11 @@ app.put('/api/appointments/:id', async (req, res) => {
   const a = req.body;
   try {
     const [result] = await pool.execute(
-      `UPDATE citas SET paciente = ?, especialidad = ?, profesional = ?, fecha = ?, hora = ?, observaciones = ?, estado = ?
+      `UPDATE citas SET especialidad_id = (SELECT id FROM especialidades WHERE nombre = ?),
+                        profesional_id = (SELECT id FROM profesionales WHERE nombre = ?),
+                        paciente = ?, especialidad = ?, profesional = ?, fecha = ?, hora = ?, observaciones = ?, estado = ?
        WHERE id = ? AND usuario_id = ?`,
-      [a.patient, a.specialty, a.doctor, a.date, a.time, a.notes || null, a.status || 'Pendiente', a.id, a.userId]
+      [a.specialty, a.doctor, a.patient, a.specialty, a.doctor, a.date, a.time, a.notes || null, a.status || 'Pendiente', a.id, a.userId]
     );
     if (!result.affectedRows) return res.status(404).json({ message: 'Cita no encontrada.' });
     res.json(a);
@@ -94,9 +96,10 @@ app.post('/api/appointments', async (req, res) => {
   const a = req.body;
   try {
     await pool.execute(
-      `INSERT INTO citas (id, usuario_id, paciente, especialidad, profesional, fecha, hora, observaciones, estado)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [a.id, a.userId, a.patient, a.specialty, a.doctor, a.date, a.time, a.notes || null, a.status || 'Pendiente']
+      `INSERT INTO citas (id, usuario_id, especialidad_id, profesional_id, paciente, especialidad, profesional, fecha, hora, observaciones, estado)
+       VALUES (?, ?, (SELECT id FROM especialidades WHERE nombre = ?),
+                    (SELECT id FROM profesionales WHERE nombre = ?), ?, ?, ?, ?, ?, ?, ?)`,
+      [a.id, a.userId, a.specialty, a.doctor, a.patient, a.specialty, a.doctor, a.date, a.time, a.notes || null, a.status || 'Pendiente']
     );
     res.status(201).json(a);
   } catch (error) {
