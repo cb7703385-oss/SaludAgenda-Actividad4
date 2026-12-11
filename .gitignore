@@ -7,3 +7,11 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+# Dependencias locales de Node.js
+node_modules/
+
+# Archivos de informe y evidencias locales
+*.docx
+*.pdf
+Evidencias Actividad 4/

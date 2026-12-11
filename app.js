@@ -1,6 +1,6 @@
 const STORAGE_KEY = 'saludagenda.appointments.v1';
-const USERS_KEY = 'saludagenda.users.v1';
 const SESSION_KEY = 'saludagenda.session.v1';
+const API_BASE = '/api';
 const authScreen = document.querySelector('#auth-screen');
 const appShell = document.querySelector('#app-shell');
 const loginForm = document.querySelector('#login-form');
@@ -26,17 +26,26 @@ document.querySelectorAll('.topbar nav a[data-view]').forEach(link => {
   });
 });
 
-function getUsers() {
-  try { return JSON.parse(localStorage.getItem(USERS_KEY) || '[]'); }
-  catch { return []; }
+async function apiRequest(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  if (!response.ok) {
+    let message = 'No se pudo completar la operación.';
+    try { message = (await response.json()).message || message; } catch {}
+    throw new Error(message);
+  }
+  return response.status === 204 ? null : response.json();
 }
-function showApp(user) {
+async function showApp(user) {
   currentUser = user;
   authScreen.hidden = true;
   appShell.hidden = false;
   document.querySelector('#user-name').textContent = user.name;
   document.querySelector('#user-avatar').textContent = user.name.trim().charAt(0).toUpperCase();
   setView(location.hash === '#citas' ? 'appointments' : 'summary');
+  appointments = await loadAppointments();
   render();
 }
 function showAuth() {
@@ -69,31 +78,25 @@ document.querySelectorAll('.password-toggle').forEach(button => {
     button.textContent = showing ? '◎' : '◉';
   });
 });
-loginForm.addEventListener('submit', event => {
+loginForm.addEventListener('submit', async event => {
   event.preventDefault();
   const email = loginForm.elements.email.value.trim().toLowerCase();
   const password = loginForm.elements.password.value;
-  const user = getUsers().find(item => item.email === email && item.password === password);
-  if (!user) {
-    document.querySelector('#login-error').textContent = 'Correo o contraseña incorrectos. Si aún no tienes cuenta, regístrate.';
-    return;
-  }
-  localStorage.setItem(SESSION_KEY, user.email);
-  showApp(user);
+  try {
+    const user = await apiRequest('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+    localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    await showApp(user);
+  } catch (error) { document.querySelector('#login-error').textContent = error.message; }
 });
-registerForm.addEventListener('submit', event => {
+registerForm.addEventListener('submit', async event => {
   event.preventDefault();
   const email = registerForm.elements.email.value.trim().toLowerCase();
-  const users = getUsers();
-  if (users.some(item => item.email === email)) {
-    document.querySelector('#register-error').textContent = 'Ya existe una cuenta con ese correo. Inicia sesión.';
-    return;
-  }
-  const user = { name: registerForm.elements.name.value.trim(), email, password: registerForm.elements.password.value };
-  users.push(user);
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
-  localStorage.setItem(SESSION_KEY, user.email);
-  showApp(user);
+  const userData = { name: registerForm.elements.name.value.trim(), email, password: registerForm.elements.password.value };
+  try {
+    const user = await apiRequest('/auth/register', { method: 'POST', body: JSON.stringify(userData) });
+    localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    await showApp(user);
+  } catch (error) { document.querySelector('#register-error').textContent = error.message; }
 });
 document.querySelector('#logout').addEventListener('click', () => {
   localStorage.removeItem(SESSION_KEY);
@@ -114,12 +117,11 @@ const today = new Date();
 const localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 dateInput.min = localToday;
 
-function loadAppointments() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
-  catch { return []; }
+async function loadAppointments() {
+  if (!currentUser?.id) return [];
+  return apiRequest(`/appointments?userId=${encodeURIComponent(currentUser.id)}`);
 }
-let appointments = loadAppointments();
-const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(appointments));
+let appointments = [];
 const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const dateLabel = value => new Intl.DateTimeFormat('es-CO',{day:'2-digit',month:'short',year:'numeric'}).format(new Date(`${value}T12:00:00`));
 const normalizeProfessional = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
@@ -245,11 +247,22 @@ function showAppointmentDetails(appointment){
     </div>`;
   document.querySelector('#appointment-details').showModal();
 }
-form.addEventListener('submit',e=>{
+const confirmDialog=document.querySelector('#confirm-dialog');
+const confirmMessage=document.querySelector('#confirm-message');
+let confirmResolver=null;
+function askCancel(appointment){
+  confirmMessage.textContent=`La cita de ${appointment.patient} se eliminará de la agenda. Esta acción no se puede deshacer.`;
+  confirmDialog.showModal();
+  return new Promise(resolve=>{confirmResolver=resolve;});
+}
+document.querySelector('#confirm-cancel').addEventListener('click',()=>{confirmDialog.close();if(confirmResolver){confirmResolver(false);confirmResolver=null;}});
+document.querySelector('#confirm-accept').addEventListener('click',()=>{confirmDialog.close();if(confirmResolver){confirmResolver(true);confirmResolver=null;}});
+confirmDialog.addEventListener('click',e=>{if(e.target===confirmDialog){confirmDialog.close();if(confirmResolver){confirmResolver(false);confirmResolver=null;}}});
+form.addEventListener('submit',async e=>{
   e.preventDefault();
   const data=new FormData(form);
   const existing=editingAppointmentId?appointments.find(a=>a.id===editingAppointmentId&&a.userEmail===currentUser.email):null;
-  const appointment={id:editingAppointmentId||crypto.randomUUID(),userEmail:currentUser.email,patient:data.get('patient').trim(),specialty:data.get('specialty'),doctor:data.get('doctor').trim(),date:data.get('date'),time:data.get('time'),notes:data.get('notes').trim(),status:existing?.status||'Pendiente'};
+  const appointment={id:editingAppointmentId||crypto.randomUUID(),userId:currentUser.id,userEmail:currentUser.email,patient:data.get('patient').trim(),specialty:data.get('specialty'),doctor:data.get('doctor').trim(),date:data.get('date'),time:data.get('time'),notes:data.get('notes').trim(),status:existing?.status||'Pendiente'};
   document.querySelector('#form-error').textContent='';
   if(!validateAppointment(appointment)){
     document.querySelector('#form-error').textContent='Revisa los campos marcados antes de guardar.';
@@ -262,37 +275,49 @@ form.addEventListener('submit',e=>{
     return;
   }
   const wasEditing=Boolean(editingAppointmentId);
-  if(wasEditing)appointments=appointments.map(a=>a.id===editingAppointmentId&&a.userEmail===currentUser.email?{...a,...appointment}:a);
-  else appointments.push(appointment);
+  try {
+    if(wasEditing) await apiRequest(`/appointments/${editingAppointmentId}`, {method:'PUT',body:JSON.stringify(appointment)});
+    else await apiRequest('/appointments', {method:'POST',body:JSON.stringify(appointment)});
+    appointments=await loadAppointments();
+  } catch(error) {
+    document.querySelector('#form-error').textContent=error.message;
+    return;
+  }
   editingAppointmentId=null;
-  save();
   render();
   dialog.close();
   showToast(wasEditing?'Los datos de la cita fueron actualizados.':'Cita registrada correctamente.');
   showAppointmentDetails(appointment);
 });
-document.querySelector('#appointment-list').addEventListener('click',e=>{
+document.querySelector('#appointment-list').addEventListener('click',async e=>{
   const button=e.target.closest('button[data-action]');if(!button)return;
   if(button.dataset.action==='view'){const appointment=appointments.find(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email);if(appointment)showAppointmentDetails(appointment);return;}
   if(button.dataset.action==='edit'){const appointment=appointments.find(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email);if(appointment)openDialog(appointment);return;}
   if(button.dataset.action==='cancel'){
     const appointment=appointments.find(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email);
-    if(!appointment||!window.confirm(`¿Cancelar la cita de ${appointment.patient}? Esta acción no se puede deshacer.`))return;
-    appointments=appointments.filter(a=>!(a.id===button.dataset.id&&a.userEmail===currentUser.email));
+    if(!appointment||!(await askCancel(appointment)))return;
+    try { await apiRequest(`/appointments/${button.dataset.id}?userId=${encodeURIComponent(currentUser.id)}`, {method:'DELETE'}); appointments=await loadAppointments(); }
+    catch(error) { showToast(error.message); return; }
     showToast('Cita cancelada. La agenda se actualizó.');
   }
-  if(button.dataset.action==='confirm')appointments=appointments.map(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email?{...a,status:'Confirmada'}:a);
-  if(button.dataset.action==='confirm')showToast('Cita confirmada. Su estado cambió a Confirmada.');
-  save();render();
+  if(button.dataset.action==='confirm') {
+    const appointment=appointments.find(a=>a.id===button.dataset.id&&a.userEmail===currentUser.email);
+    if(appointment) {
+      try { await apiRequest(`/appointments/${appointment.id}`, {method:'PUT',body:JSON.stringify({...appointment,status:'Confirmada'})}); appointments=await loadAppointments(); showToast('Cita confirmada. Su estado cambió a Confirmada.'); }
+      catch(error) { showToast(error.message); }
+    }
+  }
+  render();
 });
 const detailsDialog=document.querySelector('#appointment-details');
 document.querySelector('#close-details').addEventListener('click',()=>detailsDialog.close());
 document.querySelector('#close-details-action').addEventListener('click',()=>detailsDialog.close());
 detailsDialog.addEventListener('click',e=>{if(e.target===detailsDialog)detailsDialog.close();});
 document.querySelector('#print-appointment').addEventListener('click',()=>window.print());
-const savedEmail = localStorage.getItem(SESSION_KEY);
-const savedUser = getUsers().find(item => item.email === savedEmail);
-if (savedUser) showApp(savedUser);
+try {
+  const savedUser = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+  if (savedUser?.id) showApp(savedUser).catch(() => { localStorage.removeItem(SESSION_KEY); showAuth(); });
+} catch { localStorage.removeItem(SESSION_KEY); }
 window.setInterval(() => {
   if (currentUser) render();
 }, 60000);
